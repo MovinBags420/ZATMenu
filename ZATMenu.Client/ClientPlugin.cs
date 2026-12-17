@@ -9,6 +9,7 @@ using SteamTemplate.Gameplay.Player;
 using SteamTemplate.UI.HUD;
 using SteamTemplate.UI.Inventory;
 using Unity.Netcode;
+using SteamTemplate.WorldGen;
 using UnityEngine;
 
 namespace ZATMenuClient
@@ -87,6 +88,9 @@ namespace ZATMenuClient
     {
         const string ClientHelloMessage = "ZATMenu.ClientHello.v1";
         const string ClientAccessMessage = "ZATMenu.ClientAccess.v1";
+        static Action<ulong, FastBufferReader> accessAction, teleportAction;
+        const string TeleportMessage = "ZATMenu.Teleport.v1";
+        static bool helloLogged;
         static bool approved;
         static bool receivedPermission;
 
@@ -107,9 +111,12 @@ namespace ZATMenuClient
             {
                 approved = false;
                 receivedPermission = false;
+                helloLogged = false;
                 if (messaging != null)
                 {
                     messaging.UnregisterNamedMessageHandler(ClientAccessMessage);
+                    messaging.UnregisterNamedMessageHandler(TeleportMessage);
+                messaging.UnregisterNamedMessageHandler(TeleportMessage);
                     messaging = null;
                     messagingPointer = IntPtr.Zero;
                 }
@@ -124,16 +131,23 @@ namespace ZATMenuClient
             {
                 if (messaging != null)
                     messaging.UnregisterNamedMessageHandler(ClientAccessMessage);
+                    messaging.UnregisterNamedMessageHandler(TeleportMessage);
+                messaging.UnregisterNamedMessageHandler(TeleportMessage);
 
                 messaging = currentMessaging;
                 messagingPointer = currentMessaging.Pointer;
                 approved = false;
                 receivedPermission = false;
                 nextHello = 0f;
+                accessAction = new Action<ulong, FastBufferReader>(OnAccessMessage);
+                teleportAction = new Action<ulong, FastBufferReader>(OnTeleportMessage);
                 messaging.RegisterNamedMessageHandler(ClientAccessMessage,
                     Il2CppInterop.Runtime.DelegateSupport.ConvertDelegate<
-                        CustomMessagingManager.HandleNamedMessageDelegate>(
-                        new Action<ulong, FastBufferReader>(OnAccessMessage)));
+                        CustomMessagingManager.HandleNamedMessageDelegate>(accessAction));
+                messaging.RegisterNamedMessageHandler(TeleportMessage,
+                    Il2CppInterop.Runtime.DelegateSupport.ConvertDelegate<
+                        CustomMessagingManager.HandleNamedMessageDelegate>(teleportAction));
+                ClientPlugin.Logger.LogInfo("[Client] connected to host, saying hello");
             }
 
             if (receivedPermission || Time.unscaledTime < nextHello) return;
@@ -150,6 +164,19 @@ namespace ZATMenuClient
                 writer.Dispose();
             }
             nextHello = Time.unscaledTime + 2f;
+            if (!helloLogged) { helloLogged = true; ClientPlugin.Logger.LogInfo("[Client] hello sent to host"); }
+        }
+
+        static void OnTeleportMessage(ulong senderClientId, FastBufferReader reader)
+        {
+            var manager = NetworkManager.Singleton;
+            if (manager == null || senderClientId != NetworkManager.ServerClientId) return;
+            var b = new byte[16];
+            for (int i = 0; i < 16; i++) { byte v; reader.ReadByteSafe(out v); b[i] = v; }
+            var pos = new Vector3(BitConverter.ToSingle(b, 0), BitConverter.ToSingle(b, 4), BitConverter.ToSingle(b, 8));
+            float yaw = BitConverter.ToSingle(b, 12);
+            VoxelWorldRuntime.TeleportLocal(pos, yaw);
+            ClientPlugin.Logger.LogInfo("[Client] host teleported me");
         }
 
         void OnDestroy()
@@ -157,6 +184,7 @@ namespace ZATMenuClient
             if (messaging != null)
             {
                 messaging.UnregisterNamedMessageHandler(ClientAccessMessage);
+                messaging.UnregisterNamedMessageHandler(TeleportMessage);
                 messaging = null;
                 messagingPointer = IntPtr.Zero;
             }
