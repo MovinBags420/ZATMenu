@@ -52,15 +52,22 @@ namespace ZATMenuClient
 
     internal static class ClientAccess
     {
+        static float waitingSince = -1f;
         public static bool IsAllowed
         {
             get
             {
                 var manager = NetworkManager.Singleton;
                 if (manager == null || !manager.IsListening || manager.IsServer)
+                {
+                    waitingSince = -1f;
                     return true;
-                return ClientPermissionSync.ReceivedPermission &&
-                       ClientPermissionSync.Approved;
+                }
+                if (ClientPermissionSync.ReceivedPermission)
+                    return ClientPermissionSync.Approved;
+                // No answer from the host: it probably does not run the mod menu, so do not block anything.
+                if (waitingSince < 0f) waitingSince = Time.unscaledTime;
+                return Time.unscaledTime - waitingSince > 8f;
             }
         }
 
