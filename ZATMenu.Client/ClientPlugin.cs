@@ -135,8 +135,12 @@ namespace ZATMenuClient
             ClientPlugin.Logger.LogInfo("[Client] host teleported me");
         }
 
+        static bool quitting;
+        void OnApplicationQuit() { quitting = true; }
+
         void OnDestroy()
         {
+            if (quitting) return; // touching network objects while the game shuts down can crash it
             if (messaging != null)
             {
                 messaging.UnregisterNamedMessageHandler(ClientAccessMessage);
