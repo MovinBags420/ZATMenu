@@ -82,6 +82,23 @@ internal static class Program
         if (uninstall) return Uninstall(gamePath);
 
         var installedBepInEx = false;
+        // A first launch that was closed early (or had no internet) leaves half-built BepInEx files and the game then
+        // fails with "Could not load UnityEngine.CoreModule". Clear them so the next launch rebuilds them.
+        try
+        {
+            var bepDir = Path.Combine(gamePath, "BepInEx");
+            var interop = Path.Combine(bepDir, "interop");
+            if (Directory.Exists(interop) && !File.Exists(Path.Combine(interop, "UnityEngine.CoreModule.dll")))
+            {
+                foreach (var d in new[] { "interop", "unity-libs", "cache" })
+                {
+                    var p = Path.Combine(bepDir, d);
+                    if (Directory.Exists(p)) Directory.Delete(p, true);
+                }
+                Console.WriteLine("Cleared an unfinished BepInEx setup. The first launch will rebuild it (1-3 minutes, needs internet).");
+            }
+        }
+        catch (Exception ex) { Console.WriteLine("Could not clean old BepInEx files: " + ex.Message); }
         if (!File.Exists(Path.Combine(gamePath, BepInExMarker)))
         {
             Console.WriteLine("BepInEx not found. Installing it into:");
