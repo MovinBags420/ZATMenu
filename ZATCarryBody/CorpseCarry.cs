@@ -36,6 +36,12 @@ namespace ZATCarryBody
             public bool Throwing;
             public float ThrowStartedAt;
             public Vector3 ThrowVelocity;
+            public ulong CarrierId;
+            public ulong CorpseId;
+            public bool Remote;
+            public GameObject ProxyPlayer;
+            public GameObject ProxyCam;
+            public float LastPose;
         }
 
         private sealed class RecentSync
@@ -58,6 +64,15 @@ namespace ZATCarryBody
         private const float GroundProbeDistance = 30f;
 
         private static CarryState _carried;
+        private static readonly Dictionary<ulong, CarryState> _remote = new Dictionary<ulong, CarryState>();
+
+        internal static List<object> AllCarries()
+        {
+            var l = new List<object>();
+            if (_carried != null) l.Add(_carried);
+            foreach (var kv in _remote) l.Add(kv.Value);
+            return l;
+        }
         private static readonly List<RecentSync> RecentSyncs = new List<RecentSync>();
         private static int _aimCacheFrame = -1;
         private static IntPtr _aimCacheInteractor;
@@ -67,6 +82,7 @@ namespace ZATCarryBody
         private static GUIStyle _promptActionStyle;
 
         public static bool IsCarrying => _carried != null;
+        internal static void DrawPromptPublic(Camera cam, Transform t, string key, string verb, string action, float off) { DrawPrompt(cam, t, key, verb, action, off); }
 
         public static bool IsCarryTarget(CorpseSearch search)
         {
@@ -140,16 +156,104 @@ namespace ZATCarryBody
                 return false;
             }
             if (_carried != null || search == null || interactor == null) return false;
-            if (!IsOwnerInteractor(interactor))
+            if (!IsOwnerInteractor(interactor)) return false;
+            if (IsAlreadyCarried(search)) return false;
+            var st = BeginCarry(search, interactor, interactor.Player, interactor.CameraTransform);
+            if (st == null) return false;
+            var nm = Unity.Netcode.NetworkManager.Singleton;
+            st.CarrierId = nm != null ? nm.LocalClientId : 0UL;
+            st.CorpseId = search.CorpseNetId;
+            _carried = st;
+            MoveHeldBody(st);
+            return true;
+        }
+
+        internal static bool IsAlreadyCarried(CorpseSearch search)
+        {
+            foreach (var o in AllCarries())
             {
-                Plugin.Logger.LogWarning("[CorpseCarry] Pickup rejected: interactor is not the local owner.");
-                return false;
+                var c = (CarryState)o;
+                if (c.Search != null && search != null && c.Search.Pointer == search.Pointer) return true;
             }
-            if (!IsCarryTarget(search))
+            return false;
+        }
+
+        internal static bool TryPickupRemote(ulong clientId, ulong corpseId, Vector3 playerPos, Vector3 camPos, Vector3 camFwd)
+        {
+            if (!Host.Is || _remote.ContainsKey(clientId)) return false;
+            var search = CorpseSearch.Find(corpseId);
+            if (search == null || !IsCarryTarget(search) || IsAlreadyCarried(search)) return false;
+            if (Vector3.Distance(playerPos, search.transform.position) > 7f) return false;
+            var pp = new GameObject("ZATCarryProxyPlayer");
+            var pc = new GameObject("ZATCarryProxyCam");
+            UnityEngine.Object.DontDestroyOnLoad(pp); UnityEngine.Object.DontDestroyOnLoad(pc);
+            ApplyProxy(pp.transform, pc.transform, playerPos, camPos, camFwd);
+            var st = BeginCarry(search, null, pp.transform, pc.transform);
+            if (st == null) { UnityEngine.Object.Destroy(pp); UnityEngine.Object.Destroy(pc); return false; }
+            st.Remote = true; st.CarrierId = clientId; st.CorpseId = corpseId;
+            st.ProxyPlayer = pp; st.ProxyCam = pc; st.LastPose = Time.time;
+            _remote[clientId] = st;
+            MoveHeldBody(st);
+            return true;
+        }
+
+        private static void ApplyProxy(Transform player, Transform cam, Vector3 playerPos, Vector3 camPos, Vector3 camFwd)
+        {
+            player.position = playerPos;
+            if (camFwd.sqrMagnitude > 0.0001f)
             {
-                Plugin.Logger.LogWarning("[CorpseCarry] Pickup rejected: target is not a corpse.");
-                return false;
+                cam.rotation = Quaternion.LookRotation(camFwd.normalized, Vector3.up);
+                var flat = Vector3.ProjectOnPlane(camFwd, Vector3.up);
+                if (flat.sqrMagnitude > 0.0001f) player.rotation = Quaternion.LookRotation(flat.normalized, Vector3.up);
             }
+            cam.position = camPos;
+        }
+
+        internal static void RemotePose(ulong clientId, Vector3 playerPos, Vector3 camPos, Vector3 camFwd)
+        {
+            CarryState st;
+            if (!_remote.TryGetValue(clientId, out st) || st.ProxyPlayer == null) return;
+            ApplyProxy(st.ProxyPlayer.transform, st.ProxyCam.transform, playerPos, camPos, camFwd);
+            st.LastPose = Time.time;
+        }
+
+        internal static void RemoteDrop(ulong clientId)
+        {
+            CarryState st;
+            if (_remote.TryGetValue(clientId, out st) && !st.Throwing) DropAtGround(st);
+        }
+
+        internal static void RemoteThrow(ulong clientId)
+        {
+            CarryState st;
+            if (_remote.TryGetValue(clientId, out st) && !st.Throwing) BeginThrow(st);
+        }
+
+        internal static void TickRemote()
+        {
+            foreach (var o in AllCarries())
+            {
+                var st = (CarryState)o;
+                if (!st.Remote) continue;
+                if (st.Ragdoll == null || st.Camera == null || st.Player == null || Time.time - st.LastPose > 3f) { Finish(st, 1f); continue; }
+                if (st.Throwing) AdvanceThrow(st);
+            }
+        }
+
+        internal static void ForEachVis(Action<ulong, ulong, Vector3, bool> cb)
+        {
+            foreach (var o in AllCarries())
+            {
+                var st = (CarryState)o;
+                if (st.Ragdoll == null) continue;
+                cb(st.CorpseId, st.CarrierId, st.Ragdoll.transform.position, true);
+            }
+        }
+
+        private static CarryState BeginCarry(CorpseSearch search, PlayerInteractor interactor, Transform playerT, Transform cameraT)
+        {
+            if (search == null) return null;
+            if (!IsCarryTarget(search)) return null;
 
             var ragdoll = search.GetComponent<ZombieRagdoll>();
             if (ragdoll == null) ragdoll = search.GetComponentInParent<ZombieRagdoll>();
@@ -159,14 +263,14 @@ namespace ZATCarryBody
             if (bodies == null || bodies.Length == 0)
             {
                 Plugin.Logger.LogWarning("[CorpseCarry] Pickup failed: corpse has no ragdoll rigidbodies.");
-                return false;
+                return null;
             }
 
             var colliders = ragdoll.GetComponentsInChildren<Collider>(true);
             if (colliders == null || colliders.Length == 0)
             {
                 Plugin.Logger.LogWarning("[CorpseCarry] Pickup failed: corpse has no colliders.");
-                return false;
+                return null;
             }
 
             var bodyArray = ToArray<Rigidbody>(bodies);
@@ -205,8 +309,8 @@ namespace ZATCarryBody
                 Agent = search.GetComponent<ZombieAgent>(),
                 Ragdoll = ragdoll,
                 Interactor = interactor,
-                Player = interactor.Player,
-                Camera = interactor.CameraTransform,
+                Player = playerT,
+                Camera = cameraT,
                 Bodies = bodyArray,
                 BodyUseGravity = bodyUseGravity,
                 BodyIsKinematic = bodyIsKinematic,
@@ -222,7 +326,7 @@ namespace ZATCarryBody
             if (state.Player == null || state.Camera == null || state.Bodies.Length == 0)
             {
                 Plugin.Logger.LogWarning("[CorpseCarry] Pickup failed: player or camera reference is missing.");
-                return false;
+                return null;
             }
 
             for (int i = 0; i < state.Bodies.Length; i++)
@@ -242,10 +346,8 @@ namespace ZATCarryBody
             }
 
             search.enabled = false;
-            _carried = state;
-            MoveHeldBody(state);
             Plugin.Logger.LogInfo("[CorpseCarry] Picked up a corpse.");
-            return true;
+            return state;
         }
 
         public static void TickKeyboard()
@@ -303,23 +405,27 @@ namespace ZATCarryBody
         public static void LateTick()
         {
             if (!Host.Is) return;
-            var state = _carried;
-            if (state == null || state.Throwing) return;
-            if (state.Ragdoll == null || state.Camera == null || state.Player == null)
+            foreach (var o in AllCarries())
             {
-                Finish(state, 1f);
-                return;
+                var state = (CarryState)o;
+                if (state.Throwing) continue;
+                if (state.Ragdoll == null || state.Camera == null || state.Player == null)
+                {
+                    Finish(state, 1f);
+                    continue;
+                }
+                MoveHeldBody(state);
             }
-
-            MoveHeldBody(state);
         }
 
         public static bool ShouldForceSnapshot(ZombieAgent agent)
         {
             if (agent == null) return false;
-            if (_carried != null && _carried.Agent != null &&
-                _carried.Agent.Pointer == agent.Pointer)
-                return true;
+            foreach (var o in AllCarries())
+            {
+                var c = (CarryState)o;
+                if (c.Agent != null && c.Agent.Pointer == agent.Pointer) return true;
+            }
 
             for (int i = RecentSyncs.Count - 1; i >= 0; i--)
             {
@@ -340,7 +446,14 @@ namespace ZATCarryBody
             var camera = Camera.main;
             if (camera == null) return;
 
-            if (_carried != null)
+            if (CarryNet.ClientCarrying)
+            {
+                var me = PlayerController.Owner;
+                if (me != null && me.Interactor != null && me.Interactor.Player != null)
+                    DrawPrompt(camera, me.Interactor.Player, "O", CarryNet.ClientThrowing ? "" : "TAP",
+                        CarryNet.ClientThrowing ? "THROWING BODY" : "DROP / HOLD THROW", 0f);
+            }
+            else if (_carried != null)
             {
                 if (_carried.Ragdoll == null) return;
                 DrawPrompt(camera, _carried.Player, "O",
@@ -354,7 +467,7 @@ namespace ZATCarryBody
                 var corpse = interactor != null ? FindAimedCorpse(interactor) : null;
                 if (corpse == null) return;
                 DrawPrompt(camera, corpse.transform, "O", "PRESS",
-                    Host.Is ? "PICK UP BODY" : "PICK UP BODY (HOST ONLY)",
+                    "PICK UP BODY",
                     Screen.height * 0.15f);
             }
         }
@@ -693,6 +806,13 @@ namespace ZATCarryBody
             }
 
             if (_carried == state) _carried = null;
+            else if (state.Remote)
+            {
+                _remote.Remove(state.CarrierId);
+                if (state.ProxyPlayer != null) UnityEngine.Object.Destroy(state.ProxyPlayer);
+                if (state.ProxyCam != null) UnityEngine.Object.Destroy(state.ProxyCam);
+            }
+            if (state.Ragdoll != null) CarryNet.BroadcastEnd(state.CorpseId, state.Ragdoll.transform.position);
         }
     }
 

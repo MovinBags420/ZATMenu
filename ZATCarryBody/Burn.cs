@@ -118,8 +118,12 @@ namespace ZATCarryBody
     public sealed class CarryBehaviour : MonoBehaviour
     {
         public CarryBehaviour(IntPtr ptr) : base(ptr) { }
-        void Update() { CorpseCarryRuntime.TickKeyboard(); Burn.Tick(); }
-        void LateUpdate() { CorpseCarryRuntime.LateTick(); }
-        void OnGUI() { if (Host.Is) CorpseCarryRuntime.DrawHint(); }
+        void Update() { CorpseCarryRuntime.TickKeyboard(); Burn.Tick(); CarryNet.Tick(); }
+        void LateUpdate() { CorpseCarryRuntime.LateTick(); CarryNet.LateTick(); }
+        void OnGUI()
+        {
+            var nm = Unity.Netcode.NetworkManager.Singleton;
+            if (nm != null && nm.IsListening) CorpseCarryRuntime.DrawHint();
+        }
     }
 }
