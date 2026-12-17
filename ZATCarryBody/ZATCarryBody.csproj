@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <AssemblyName>ZATCarryBody</AssemblyName>
+    <RootNamespace>ZATCarryBody</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DebugType>embedded</DebugType>
+    <NoWarn>$(NoWarn);CS0436;CS0108;CS0114;CS8981</NoWarn>
+    <GameDir Condition="'$(GameDir)' == ''">C:\Steam\steamapps\common\Zombie Apocalypse Together</GameDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <BepCore Include="$(GameDir)\BepInEx\core\*.dll" />
+    <Interop Include="$(GameDir)\BepInEx\interop\*.dll" />
+    <Reference Include="@(BepCore)" Private="false" />
+    <Reference Include="@(Interop)" Private="false" />
+  </ItemGroup>
+
+  <Target Name="DeployToGame" AfterTargets="Build" Condition="'$(SkipGameDeploy)' != 'true'">
+    <MakeDir Directories="$(GameDir)\BepInEx\plugins\ZATCarryBody" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(GameDir)\BepInEx\plugins\ZATCarryBody" />
+    <Message Importance="high" Text="Deployed ZATCarryBody.dll to $(GameDir)\BepInEx\plugins\ZATCarryBody" />
+  </Target>
+
+</Project>

@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <AssemblyName>ZATShelf</AssemblyName>
+    <RootNamespace>ZATShelf</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DebugType>embedded</DebugType>
+    <NoWarn>$(NoWarn);CS0436;CS0108;CS0114;CS8981</NoWarn>
+    <GameDir Condition="'$(GameDir)' == ''">C:\Steam\steamapps\common\Zombie Apocalypse Together</GameDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="models\OrganizationShelf.obj">
+      <LogicalName>ZATShelf.models.OrganizationShelf.obj</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <ItemGroup>
+    <BepCore Include="$(GameDir)\BepInEx\core\*.dll" />
+    <Interop Include="$(GameDir)\BepInEx\interop\*.dll" />
+    <Reference Include="@(BepCore)" Private="false" />
+    <Reference Include="@(Interop)" Private="false" />
+  </ItemGroup>
+
+  <Target Name="DeployToGame" AfterTargets="Build" Condition="'$(SkipGameDeploy)' != 'true'">
+    <MakeDir Directories="$(GameDir)\BepInEx\plugins\ZATShelf" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(GameDir)\BepInEx\plugins\ZATShelf" />
+    <Message Importance="high" Text="Deployed ZATShelf.dll to $(GameDir)\BepInEx\plugins\ZATShelf" />
+  </Target>
+
+</Project>

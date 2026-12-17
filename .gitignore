@@ -1,0 +1,10 @@
+bin/
+obj/
+*.dll
+*.exe
+*.zip
+!ZATMenu.ClientInstaller/payload/README.txt
+BepInEx/
+*.cfg
+*.log
+ZATMenu/

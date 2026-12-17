@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <AssemblyName>ZATMenuClient</AssemblyName>
+    <RootNamespace>ZATMenuClient</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DebugType>embedded</DebugType>
+    <NoWarn>$(NoWarn);CS0436;CS0108;CS0114;CS8981</NoWarn>
+    <GameDir Condition="'$(GameDir)' == ''">C:\Steam\steamapps\common\Zombie Apocalypse Together</GameDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <BepCore Include="$(GameDir)\BepInEx\core\*.dll" />
+    <Interop Include="$(GameDir)\BepInEx\interop\*.dll" />
+    <Reference Include="@(BepCore)" Private="false" />
+    <Reference Include="@(Interop)" Private="false" />
+  </ItemGroup>
+
+  <Target Name="DeployToGame" AfterTargets="Build" Condition="'$(SkipGameDeploy)' != 'true'">
+    <MakeDir Directories="$(GameDir)\BepInEx\plugins\ZATMenuClient" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(GameDir)\BepInEx\plugins\ZATMenuClient" />
+    <Message Importance="high" Text="Deployed ZATMenuClient.dll to $(GameDir)\BepInEx\plugins\ZATMenuClient" />
+  </Target>
+
+</Project>
