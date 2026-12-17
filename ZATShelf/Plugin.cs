@@ -29,6 +29,8 @@ namespace ZATShelf
                 typeof(ShelfWouldBeSupportedPatch),
                 typeof(ShelfGhostStabilityPatch),
                 typeof(ShelfStorageInteractionTargetPatch),
+                typeof(ShelfDiagDamagePatch),
+                typeof(ShelfDiagDiePatch),
             };
             foreach (var t in patchTypes)
             {

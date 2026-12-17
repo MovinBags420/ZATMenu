@@ -19,6 +19,7 @@
     <EmbeddedResource Include="..\ZATTrees\bin\Release\net6.0\ZATTrees.dll" LogicalName="ZATTrees.dll" />
     <EmbeddedResource Include="..\ZATShelf\bin\Release\net6.0\ZATShelf.dll" LogicalName="ZATShelf.dll" />
     <EmbeddedResource Include="..\ZATCarryBody\bin\Release\net6.0\ZATCarryBody.dll" LogicalName="ZATCarryBody.dll" />
+    <EmbeddedResource Include="..\ZATQuickActions\bin\Release\net6.0\ZATQuickActions.dll" LogicalName="ZATQuickActions.dll" />
   </ItemGroup>
 
 </Project>

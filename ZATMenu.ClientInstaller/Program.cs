@@ -10,7 +10,7 @@ internal static class Program
     private const string GameFolderName = "Zombie Apocalypse Together";
     private const string GameExecutable = "Zombie Apocalypse Together.exe";
     // Mods every player needs. The host-only ZATMenu (mod menu) is NOT part of this pack.
-    private static readonly string[] ModFiles = { "ZATMenuClient.dll", "ZATTrees.dll", "ZATShelf.dll", "ZATCarryBody.dll" };
+    private static readonly string[] ModFiles = { "ZATMenuClient.dll", "ZATTrees.dll", "ZATShelf.dll", "ZATCarryBody.dll", "ZATQuickActions.dll" };
     // GitHub repo (owner/name) that publishes releases containing ZATMenuClient.dll. Empty = no online update check.
     private const string UpdateRepo = "MovinBags420/ZATMenu";
     private const string BepInExMarker = @"BepInEx\core\BepInEx.Unity.IL2CPP.dll";
@@ -144,12 +144,7 @@ internal static class Program
             resource.CopyTo(memory);
             var pluginBytes = memory.ToArray();
 
-            var online = TryDownloadLatest(file);
-            if (online != null && !online.SequenceEqual(pluginBytes))
-            {
-                Console.WriteLine("Using the newest " + file + " from GitHub.");
-                pluginBytes = online;
-            }
+            // The DLL inside this installer is the newest build. The GitHub release can be older, so it is not used to override it.
 
             var pluginDirectory = Path.Combine(gamePath, "BepInEx", "plugins", Path.GetFileNameWithoutExtension(file));
             var pluginPath = Path.Combine(pluginDirectory, file);
