@@ -26,17 +26,12 @@ namespace ZATMenuClient
             var harmony = new Harmony(Guid);
 
             // Every patch class must be listed here or it will never be applied.
+            // Corpse/zombie looting must stay open, so only world pickups and world containers are blocked here.
             var patchTypes = new[]
             {
                 typeof(WorldPickupCanTakePatch),
                 typeof(WorldPickupInteractPatch),
                 typeof(LootContainerInteractPatch),
-                typeof(HudQuickLootPatch),
-                typeof(HudQuickLootTakeAllPatch),
-                typeof(InventoryPanelLootPatch),
-                typeof(InventoryPanelTakeGroupPatch),
-                typeof(InventoryPanelTakeAllPatch),
-                typeof(PlayerInventoryPickupPatch),
             };
 
             foreach (var type in patchTypes)
@@ -66,9 +61,7 @@ namespace ZATMenuClient
                 }
                 if (ClientPermissionSync.ReceivedPermission)
                     return ClientPermissionSync.Approved;
-                // No answer from the host: it probably does not run the mod menu, so do not block anything.
-                if (waitingSince < 0f) waitingSince = Time.unscaledTime;
-                return Time.unscaledTime - waitingSince > 8f;
+                return false;
             }
         }
 
