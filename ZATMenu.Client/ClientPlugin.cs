@@ -26,13 +26,7 @@ namespace ZATMenuClient
             var harmony = new Harmony(Guid);
 
             // Every patch class must be listed here or it will never be applied.
-            // Corpse/zombie looting must stay open, so only world pickups and world containers are blocked here.
-            var patchTypes = new[]
-            {
-                typeof(WorldPickupCanTakePatch),
-                typeof(WorldPickupInteractPatch),
-                typeof(LootContainerInteractPatch),
-            };
+            var patchTypes = new Type[0]; // world looting restrictions were removed
 
             foreach (var type in patchTypes)
             {
@@ -43,37 +37,6 @@ namespace ZATMenuClient
             ClassInjector.RegisterTypeInIl2Cpp<ClientPermissionSync>();
             AddComponent<ClientPermissionSync>();
             Log.LogInfo("ZAT Menu Client loaded.");
-        }
-    }
-
-    internal static class ClientAccess
-    {
-        static float waitingSince = -1f;
-        public static bool IsAllowed
-        {
-            get
-            {
-                var manager = NetworkManager.Singleton;
-                if (manager == null || !manager.IsListening || manager.IsServer)
-                {
-                    waitingSince = -1f;
-                    return true;
-                }
-                if (ClientPermissionSync.ReceivedPermission)
-                    return ClientPermissionSync.Approved;
-                return false;
-            }
-        }
-
-        public static bool ShouldBlock(PlayerInteractor interactor)
-        {
-            if (IsAllowed) return false;
-            var manager = NetworkManager.Singleton;
-            if (manager == null || !manager.IsListening || manager.IsServer) return false;
-            if (interactor == null) return true;
-            var networkObject = interactor.GetComponentInParent<NetworkObject>();
-            return networkObject == null ||
-                   networkObject.OwnerClientId == manager.LocalClientId;
         }
     }
 
@@ -192,138 +155,6 @@ namespace ZATMenuClient
             approved = value == 1;
             receivedPermission = true;
             ClientPlugin.Logger.LogInfo("[PlayerAccess] host permission received: " + approved);
-        }
-    }
-
-    // ── World pickups ────────────────────────────────────────────────────────
-
-    [HarmonyPatch(typeof(WorldPickup), "CanTake")]
-    internal static class WorldPickupCanTakePatch
-    {
-        static bool Prefix(PlayerInteractor __0, ref string __1, ref bool __result)
-        {
-            if (!ClientAccess.ShouldBlock(__0)) return true;
-            __1 = "Waiting for host approval";
-            __result = false;
-            return false;
-        }
-    }
-
-    [HarmonyPatch(typeof(WorldPickup), "Interact")]
-    internal static class WorldPickupInteractPatch
-    {
-        static bool Prefix(PlayerInteractor __0)
-        {
-            return !ClientAccess.ShouldBlock(__0);
-        }
-    }
-
-    // ── Loot containers ──────────────────────────────────────────────────────
-
-    [HarmonyPatch(typeof(LootContainer), "Interact")]
-    internal static class LootContainerInteractPatch
-    {
-        static bool Prefix(PlayerInteractor __0)
-        {
-            return !ClientAccess.ShouldBlock(__0);
-        }
-    }
-
-    // ── HUD quick loot ───────────────────────────────────────────────────────
-
-    [HarmonyPatch]
-    internal static class HudQuickLootPatch
-    {
-        static System.Reflection.MethodBase TargetMethod()
-        {
-            return AccessTools.Method(typeof(HudQuickLoot), nameof(HudQuickLoot.TakeSelected));
-        }
-
-        static bool Prefix()
-        {
-            return ClientAccess.IsAllowed;
-        }
-    }
-
-    [HarmonyPatch]
-    internal static class HudQuickLootTakeAllPatch
-    {
-        static System.Reflection.MethodBase TargetMethod()
-        {
-            return AccessTools.Method(typeof(HudQuickLoot), nameof(HudQuickLoot.TakeAll));
-        }
-
-        static bool Prefix()
-        {
-            return ClientAccess.IsAllowed;
-        }
-    }
-
-    // ── Inventory panel ──────────────────────────────────────────────────────
-
-    [HarmonyPatch]
-    internal static class InventoryPanelLootPatch
-    {
-        static System.Reflection.MethodBase TargetMethod()
-        {
-            return AccessTools.Method(typeof(InventoryPanel), nameof(InventoryPanel.TakeFromSource));
-        }
-
-        static bool Prefix(ref bool __result)
-        {
-            if (ClientAccess.IsAllowed) return true;
-            __result = false;
-            return false;
-        }
-    }
-
-    [HarmonyPatch]
-    internal static class InventoryPanelTakeGroupPatch
-    {
-        static System.Reflection.MethodBase TargetMethod()
-        {
-            return AccessTools.Method(typeof(InventoryPanel), nameof(InventoryPanel.TakeGroup));
-        }
-
-        static bool Prefix(ref bool __result)
-        {
-            if (ClientAccess.IsAllowed) return true;
-            __result = false;
-            return false;
-        }
-    }
-
-    [HarmonyPatch]
-    internal static class InventoryPanelTakeAllPatch
-    {
-        static System.Reflection.MethodBase TargetMethod()
-        {
-            return AccessTools.Method(typeof(InventoryPanel), nameof(InventoryPanel.TakeAll));
-        }
-
-        static bool Prefix()
-        {
-            return ClientAccess.IsAllowed;
-        }
-    }
-
-    // ── Direct inventory pickup ──────────────────────────────────────────────
-
-    [HarmonyPatch(typeof(PlayerInventory), "TryPickup")]
-    internal static class PlayerInventoryPickupPatch
-    {
-        static bool Prefix(PlayerInventory __instance, ref int __result)
-        {
-            if (ClientAccess.IsAllowed) return true;
-            var manager = NetworkManager.Singleton;
-            var networkObject = __instance != null
-                ? __instance.GetComponentInParent<NetworkObject>()
-                : null;
-            if (manager == null || networkObject == null ||
-                networkObject.OwnerClientId != manager.LocalClientId)
-                return true;
-            __result = 0;
-            return false;
         }
     }
 }
